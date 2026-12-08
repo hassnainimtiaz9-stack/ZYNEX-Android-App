@@ -47,21 +47,31 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, re
+          import xml.etree.ElementTree as ET
           from pathlib import Path
           root = Path(os.environ["PROJECT_DIR"])
-          candidates = [root / "app/build.gradle", root / "app/build.gradle.kts"]
-          gradle = next((p for p in candidates if p.exists()), None)
-          if gradle is None:
-              raise SystemExit("app/build.gradle(.kts) not found")
-          s = gradle.read_text()
-          m = re.search(r'applicationId\s*(?:=\s*)?"([^"]+)"', s)
-          if not m:
-              raise SystemExit("applicationId not found; refusing unsafe package edit")
-          old = m.group(1)
+          gradle = next((p for p in [root/"app/build.gradle", root/"app/build.gradle.kts"] if p.exists()), None)
+          manifest = root/"app/src/main/AndroidManifest.xml"
+          if gradle is None or not manifest.exists():
+              raise SystemExit("Android app Gradle file or manifest not found")
+          tree = ET.parse(manifest)
+          node = tree.getroot()
+          old = node.get("package")
+          if not old:
+              s = gradle.read_text()
+              m = re.search(r'applicationId\\s*(?:=\\s*)?"([^"]+)"', s)
+              if not m:
+                  raise SystemExit("Cannot determine original Android package")
+              old = m.group(1)
           new = old + ".owner"
-          s = s[:m.start(1)] + new + s[m.end(1):]
+          s = gradle.read_text()
+          m = re.search(r'defaultConfig\\s*\\{', s)
+          if not m:
+              raise SystemExit("defaultConfig block not found")
+          insert_at = m.end()
+          s = s[:insert_at] + f'\\n        applicationId "{new}"' + s[insert_at:]
           gradle.write_text(s)
-          print(f"Changed install package from {old} to {new}")
+          print(f"Set separate owner applicationId: {new}")
           PY
 
       - name: Add ZYNEX Owner launcher to Android app
