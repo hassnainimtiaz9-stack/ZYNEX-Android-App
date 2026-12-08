@@ -43,6 +43,76 @@ jobs:
           PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Add ZYNEX Owner launcher to Android app
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(os.environ["PROJECT_DIR"])
+          manifest = root / "app/src/main/AndroidManifest.xml"
+          java_dir = root / "app/src/main/java/com/zynex/watches"
+          java_dir.mkdir(parents=True, exist_ok=True)
+
+          activity = """package com.zynex.watches;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebSettings;
+
+          public class OwnerActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WebView web = new WebView(this);
+                  WebSettings settings = web.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+                  web.loadUrl("https://zynex-3gi.pages.dev/?owner=1");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  WebView web = (WebView) findViewById(android.R.id.content).getRootView();
+                  super.onBackPressed();
+              }
+          }
+          """
+          (java_dir / "OwnerActivity.java").write_text(activity)
+
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+          tree = ET.parse(manifest)
+          doc = tree.getroot()
+          app = doc.find("application")
+          if app is None:
+              raise SystemExit("AndroidManifest.xml has no application element")
+
+          if not any(x.tag == "uses-permission" and x.get(f"{{{android}}}name") == "android.permission.INTERNET" for x in doc):
+              perm = ET.Element("uses-permission")
+              perm.set(f"{{{android}}}name", "android.permission.INTERNET")
+              doc.insert(0, perm)
+
+          if not any(x.get(f"{{{android}}}name") == ".OwnerActivity" for x in app.findall("activity")):
+              a = ET.SubElement(app, "activity")
+              a.set(f"{{{android}}}name", ".OwnerActivity")
+              a.set(f"{{{android}}}label", "ZYNEX Owner")
+              a.set(f"{{{android}}}exported", "true")
+              intent = ET.SubElement(a, "intent-filter")
+              action = ET.SubElement(intent, "action")
+              action.set(f"{{{android}}}name", "android.intent.action.MAIN")
+              category = ET.SubElement(intent, "category")
+              category.set(f"{{{android}}}name", "android.intent.category.LAUNCHER")
+
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          print("Added separate ZYNEX Owner launcher icon.")
+          PY
+
       - name: Create ZYNEX Silver Luxury App Icon
         run: |
           python3 -m pip install pillow
