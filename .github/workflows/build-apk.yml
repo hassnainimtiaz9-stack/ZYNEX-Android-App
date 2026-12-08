@@ -49,19 +49,18 @@ jobs:
           import os, re
           from pathlib import Path
           root = Path(os.environ["PROJECT_DIR"])
-          candidates = [root / "app/build.gradle", root / "app/build.gradle.kts"]
-          gradle = next((p for p in candidates if p.exists()), None)
+          gradle = next((p for p in [root/"app/build.gradle", root/"app/build.gradle.kts"] if p.exists()), None)
           if gradle is None:
               raise SystemExit("App Gradle file not found")
-          text = gradle.read_text()
+          source = gradle.read_text()
           app_id = "com.zynex.watches.owner"
-          pattern = r'(?m)^(\\s*)applicationId\\s*(?:=\\s*)?["\'][^"\']+["\']'
-          updated, count = re.subn(pattern, lambda m: m.group(1) + 'applicationId "' + app_id + '"', text)
+          pattern = r'(?m)^(s*)applicationIds*(?:=s*)?["\'].*?["\']'
+          updated, count = re.subn(pattern, lambda m: m.group(1) + 'applicationId "' + app_id + '"', source)
           if count == 0:
-              match = re.search(r'defaultConfig\\s*\\{', text)
-              if not match:
-                  raise SystemExit("defaultConfig block not found")
-              updated = text[:match.end()] + '\\n        applicationId "' + app_id + '"' + text[match.end():]
+              marker = re.search(r'defaultConfigs*{', source)
+              if not marker:
+                  raise SystemExit("defaultConfig block not found in " + str(gradle))
+              updated = source[:marker.end()] + '\n        applicationId "' + app_id + '"' + source[marker.end():]
           gradle.write_text(updated)
           print("Set owner package:", app_id)
           PY
@@ -96,7 +95,7 @@ jobs:
                   settings.setDomStorageEnabled(true);
                   web.setWebViewClient(new WebViewClient());
                   setContentView(web);
-                  web.loadUrl("https://zynex-3gi.pages.dev/?owner=1");
+                  web.loadUrl("https://0a6738dd.zynex-3gi.pages.dev/?owner=1");
               }
 
               @Override
