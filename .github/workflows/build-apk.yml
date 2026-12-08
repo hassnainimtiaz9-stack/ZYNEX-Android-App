@@ -54,7 +54,7 @@ jobs:
           if gradle is None:
               raise SystemExit("app/build.gradle(.kts) not found")
           s = gradle.read_text()
-          m = re.search(r'applicationId\\s*(?:=\\s*)?["\\']([^"\\']+)["\\']', s)
+          m = re.search(r'applicationId\s*(?:=\s*)?"([^"]+)"', s)
           if not m:
               raise SystemExit("applicationId not found; refusing unsafe package edit")
           old = m.group(1)
