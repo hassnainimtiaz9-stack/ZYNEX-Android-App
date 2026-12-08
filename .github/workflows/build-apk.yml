@@ -49,35 +49,21 @@ jobs:
           import os, re
           from pathlib import Path
           root = Path(os.environ["PROJECT_DIR"])
-          gradle_files = [p for p in [root/"app/build.gradle", root/"app/build.gradle.kts"] if p.exists()]
-          if not gradle_files:
+          candidates = [root / "app/build.gradle", root / "app/build.gradle.kts"]
+          gradle = next((p for p in candidates if p.exists()), None)
+          if gradle is None:
               raise SystemExit("App Gradle file not found")
-          target = "com.zynex.watches.owner"
-          p = gradle_files[0]
-          s = p.read_text()
-          # Replace every existing applicationId declaration, including flavor overrides.
-          s, n = re.subn(r'(?m)^(\\s*)applicationId\\s*(?:=\\s*)?["\'][^"\']+["\']', lambda m: m.group(1) + 'applicationId "' + target + '"', s)
-          if n == 0:
-              m = re.search(r'defaultConfig\\s*\\{', s)
-              if not m:
+          text = gradle.read_text()
+          app_id = "com.zynex.watches.owner"
+          pattern = r'(?m)^(\\s*)applicationId\\s*(?:=\\s*)?["\'][^"\']+["\']'
+          updated, count = re.subn(pattern, lambda m: m.group(1) + 'applicationId "' + app_id + '"', text)
+          if count == 0:
+              match = re.search(r'defaultConfig\\s*\\{', text)
+              if not match:
                   raise SystemExit("defaultConfig block not found")
-              pos = m.end()
-              depth = 1
-              i = pos
-              quote = None
-              while i < len(s) and depth:
-                  ch = s[i]
-                  if quote:
-                      if ch == quote and (i == 0 or s[i-1] != "\\\\"): quote = None
-                  elif ch in "'\\"":
-                      quote = ch
-                  elif ch == "{": depth += 1
-                  elif ch == "}": depth -= 1
-                  i += 1
-              if depth: raise SystemExit("Could not parse defaultConfig block")
-              s = s[:i-1] + '\\n        applicationId "' + target + '"\\n    ' + s[i-1:]
-          p.write_text(s)
-          print("Forced applicationId:", target)
+              updated = text[:match.end()] + '\\n        applicationId "' + app_id + '"' + text[match.end():]
+          gradle.write_text(updated)
+          print("Set owner package:", app_id)
           PY
 
       - name: Add ZYNEX Owner launcher to Android app
@@ -265,7 +251,7 @@ jobs:
           gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
           APK="$(find "$PROJECT_DIR" -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
           if [ -z "$APK" ]; then echo "APK output missing"; exit 1; fi
-          aapt dump badging "$APK" | grep -F "package: name='com.zynex.watches.owner'" || { echo "ERROR: APK package ID is not the required separate owner ID"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zynex.watches.owner'" || { echo "ERROR: APK package ID is not the required separate owner ID"; exit 1; }
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
