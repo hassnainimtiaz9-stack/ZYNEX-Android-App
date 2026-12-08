@@ -54,13 +54,24 @@ jobs:
               raise SystemExit("App Gradle file not found")
           source = gradle.read_text()
           app_id = "com.zynex.watches.owner"
-          pattern = r'(?m)^(s*)applicationIds*(?:=s*)?["\'].*?["\']'
-          updated, count = re.subn(pattern, lambda m: m.group(1) + 'applicationId "' + app_id + '"', source)
+          marker = re.search(r"\bdefaultConfig\s*\{", source)
+          if not marker:
+              raise SystemExit("defaultConfig block not found in " + str(gradle))
+          depth = 1
+          pos = marker.end()
+          while pos < len(source) and depth:
+              if source[pos] == "{": depth += 1
+              elif source[pos] == "}": depth -= 1
+              pos += 1
+          if depth:
+              raise SystemExit("Unclosed defaultConfig block")
+          body_start, body_end = marker.end(), pos - 1
+          body = source[body_start:body_end]
+          app_pattern = r"""(?m)^(\s*)applicationId\s*(?:=\s*)?["'][^"']*["']"""
+          updated_body, count = re.subn(app_pattern, lambda m: m.group(1) + 'applicationId "' + app_id + '"', body)
           if count == 0:
-              marker = re.search(r'defaultConfig\s*{', source)
-              if not marker:
-                  raise SystemExit("defaultConfig block not found in " + str(gradle))
-              updated = source[:marker.end()] + '\n        applicationId "' + app_id + '"' + source[marker.end():]
+              updated_body = '\n        applicationId "' + app_id + '"' + body
+          updated = source[:body_start] + updated_body + source[body_end:]
           gradle.write_text(updated)
           print("Set owner package:", app_id)
           PY
@@ -250,12 +261,9 @@ jobs:
           gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
           APK="$(find "$PROJECT_DIR" -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
           if [ -z "$APK" ]; then echo "APK output missing"; exit 1; fi
-          echo "=== Gradle app configuration ==="
-          sed -n '/defaultConfig/,/}/p' "$PROJECT_DIR/app/build.gradle" 2>/dev/null || true
-          sed -n '/defaultConfig/,/}/p' "$PROJECT_DIR/app/build.gradle.kts" 2>/dev/null || true
           echo "=== Actual APK package ==="
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "^package:"
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zynex.watches.owner'" || { echo "ERROR: separate owner package ID not applied"; exit 1; }
 
       - name: Upload APK
         if: always()
