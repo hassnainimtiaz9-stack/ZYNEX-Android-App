@@ -57,7 +57,7 @@ jobs:
           pattern = r'(?m)^(s*)applicationIds*(?:=s*)?["\'].*?["\']'
           updated, count = re.subn(pattern, lambda m: m.group(1) + 'applicationId "' + app_id + '"', source)
           if count == 0:
-              marker = re.search(r'defaultConfigs*{', source)
+              marker = re.search(r'defaultConfig\s*{', source)
               if not marker:
                   raise SystemExit("defaultConfig block not found in " + str(gradle))
               updated = source[:marker.end()] + '\n        applicationId "' + app_id + '"' + source[marker.end():]
