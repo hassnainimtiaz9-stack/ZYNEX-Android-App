@@ -54,22 +54,22 @@ jobs:
           manifest = root/"app/src/main/AndroidManifest.xml"
           if gradle is None or not manifest.exists():
               raise SystemExit("Android app Gradle file or manifest not found")
+          s = gradle.read_text()
           tree = ET.parse(manifest)
-          node = tree.getroot()
-          old = node.get("package")
+          old = tree.getroot().get("package")
           if not old:
-              s = gradle.read_text()
-              m = re.search(r'applicationId\\s*(?:=\\s*)?"([^"]+)"', s)
+              m = re.search(r'namespace\s*(?:=\s*)?["\']([^"\']+)["\']', s)
               if not m:
-                  raise SystemExit("Cannot determine original Android package")
+                  m = re.search(r'applicationId\s*(?:=\s*)?["\']([^"\']+)["\']', s)
+              if not m:
+                  raise SystemExit("Cannot determine original Android namespace/applicationId")
               old = m.group(1)
           new = old + ".owner"
-          s = gradle.read_text()
-          m = re.search(r'defaultConfig\\s*\\{', s)
+          m = re.search(r'defaultConfig\s*\{', s)
           if not m:
               raise SystemExit("defaultConfig block not found")
           insert_at = m.end()
-          s = s[:insert_at] + f'\\n        applicationId "{new}"' + s[insert_at:]
+          s = s[:insert_at] + f'\n        applicationId "{new}"' + s[insert_at:]
           gradle.write_text(s)
           print(f"Set separate owner applicationId: {new}")
           PY
