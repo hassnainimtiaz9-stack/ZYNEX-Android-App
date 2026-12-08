@@ -91,12 +91,20 @@ jobs:
           activity = """package com.zynex.watches;
 
           import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
           import android.os.Bundle;
+          import android.webkit.WebChromeClient;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import android.webkit.WebSettings;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient.FileChooserParams;
 
           public class OwnerActivity extends Activity {
+              private static final int FILE_CHOOSER_REQUEST = 4102;
+              private ValueCallback<Uri[]> filePathCallback;
+
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
@@ -104,14 +112,45 @@ jobs:
                   WebSettings settings = web.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
                   web.setWebViewClient(new WebViewClient());
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView view,
+                              ValueCallback<Uri[]> callback,
+                              FileChooserParams params) {
+                          if (filePathCallback != null) {
+                              filePathCallback.onReceiveValue(null);
+                          }
+                          filePathCallback = callback;
+                          Intent intent = params.createIntent();
+                          try {
+                              startActivityForResult(intent, FILE_CHOOSER_REQUEST);
+                          } catch (Exception e) {
+                              filePathCallback = null;
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
                   setContentView(web);
                   web.loadUrl("https://0a6738dd.zynex-3gi.pages.dev/?owner=1");
               }
 
               @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == FILE_CHOOSER_REQUEST && filePathCallback != null) {
+                      Uri[] result = (resultCode == RESULT_OK && data != null)
+                              ? WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                              : null;
+                      filePathCallback.onReceiveValue(result);
+                      filePathCallback = null;
+                  }
+              }
+
+              @Override
               public void onBackPressed() {
-                  WebView web = (WebView) findViewById(android.R.id.content).getRootView();
                   super.onBackPressed();
               }
           }
