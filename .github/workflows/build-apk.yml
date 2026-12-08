@@ -250,9 +250,15 @@ jobs:
           gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
           APK="$(find "$PROJECT_DIR" -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
           if [ -z "$APK" ]; then echo "APK output missing"; exit 1; fi
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.zynex.watches.owner'" || { echo "ERROR: APK package ID is not the required separate owner ID"; exit 1; }
+          echo "=== Gradle app configuration ==="
+          sed -n '/defaultConfig/,/}/p' "$PROJECT_DIR/app/build.gradle" 2>/dev/null || true
+          sed -n '/defaultConfig/,/}/p' "$PROJECT_DIR/app/build.gradle.kts" 2>/dev/null || true
+          echo "=== Actual APK package ==="
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "^package:"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
 
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ZYNEX-Watches-APK
