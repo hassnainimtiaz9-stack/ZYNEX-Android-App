@@ -134,7 +134,7 @@ jobs:
                       }
                   });
                   setContentView(web);
-                  web.loadUrl("https://0a6738dd.zynex-3gi.pages.dev/?owner=1");
+                  web.loadUrl("https://zynex-3gi.pages.dev/?owner=1");
               }
 
               @Override
